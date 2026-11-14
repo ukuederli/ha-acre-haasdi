@@ -25,4 +25,7 @@ class AcreEntity(CoordinatorEntity[AcreDataUpdateCoordinator]):
                     coordinator.config_entry.entry_id,
                 ),
             },
+            name="ACRE Alarm System Direct Integration",
+            manufacturer="knet Smart Solutions",
+            model="SPC42",
         )

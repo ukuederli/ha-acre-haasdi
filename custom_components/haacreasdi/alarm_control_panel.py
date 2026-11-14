@@ -24,8 +24,8 @@ if TYPE_CHECKING:
 
 # ACRE mode button -> Home Assistant alarm state.
 MODE_TO_STATE = {
-    MODE_PARTSET_A: AlarmControlPanelState.ARMED_HOME,
-    MODE_PARTSET_B: AlarmControlPanelState.ARMED_NIGHT,
+    MODE_PARTSET_A: AlarmControlPanelState.ARMED_NIGHT,
+    MODE_PARTSET_B: AlarmControlPanelState.ARMED_HOME,
     MODE_FULLSET: AlarmControlPanelState.ARMED_AWAY,
 }
 
@@ -80,8 +80,8 @@ class AcreAlarmControlPanel(AcreEntity, AlarmControlPanelEntity):
         return {
             "acre_status": status.get("label"),
             "acre_mode": status.get("active_mode"),
-            "label_armed_home": buttons.get(MODE_PARTSET_A),
-            "label_armed_night": buttons.get(MODE_PARTSET_B),
+            "label_armed_home": buttons.get(MODE_PARTSET_B),
+            "label_armed_night": buttons.get(MODE_PARTSET_A),
             "label_armed_away": buttons.get(MODE_FULLSET),
         }
 
@@ -99,12 +99,12 @@ class AcreAlarmControlPanel(AcreEntity, AlarmControlPanelEntity):
         await self._async_run(self._client.async_unset(), "Unset")
 
     async def async_alarm_arm_home(self, code: str | None = None) -> None:  # noqa: ARG002
-        """Set partset A."""
-        await self._async_run(self._client.async_set_mode(MODE_PARTSET_A), "Arm")
-
-    async def async_alarm_arm_night(self, code: str | None = None) -> None:  # noqa: ARG002
         """Set partset B."""
         await self._async_run(self._client.async_set_mode(MODE_PARTSET_B), "Arm")
+
+    async def async_alarm_arm_night(self, code: str | None = None) -> None:  # noqa: ARG002
+        """Set partset A."""
+        await self._async_run(self._client.async_set_mode(MODE_PARTSET_A), "Arm")
 
     async def async_alarm_arm_away(self, code: str | None = None) -> None:  # noqa: ARG002
         """Set fullset."""

@@ -1,6 +1,6 @@
 {
   "domain": "haacreasdi",
-  "name": "Home Assistant ACRE Alarm System Direct Integration",
+  "name": "ACRE Alarm System Direct Integration",
   "codeowners": [
     "@ukuederli",
     "@knico05"
@@ -12,5 +12,5 @@
   "requirements": [
     "beautifulsoup4==4.14.3"
   ],
-  "version": "0.5.1"
+  "version": "0.9.1"
 }
