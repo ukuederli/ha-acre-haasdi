@@ -14,11 +14,13 @@ from .entity import AcreEntity
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+    from .coordinator import AcreDataUpdateCoordinator
     from .data import AcreConfigEntry
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,
+    hass: HomeAssistant,  # noqa: ARG001 Unused function argument: `hass`
     entry: AcreConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
@@ -42,7 +44,7 @@ class AcreZoneBinarySensor(AcreEntity, BinarySensorEntity):
 
     _attr_device_class = BinarySensorDeviceClass.SAFETY
 
-    def __init__(self, coordinator, zone: dict) -> None:
+    def __init__(self, coordinator: AcreDataUpdateCoordinator, zone: dict) -> None:
         """Initialize the zone binary sensor."""
         super().__init__(coordinator)
         self._zone_id = zone["id"]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from http import HTTPStatus
 from typing import Any
 
 import aiohttp
@@ -13,6 +14,10 @@ from .const import DEFAULT_MODE_LABELS, MODE_KEYS, UNSET_KEY
 
 # How many times (1 s apart) to check that Unset took effect before switching mode.
 UNSET_WAIT_ATTEMPTS = 5
+# Zone table rows have at least: zone, area, type, status.
+ZONE_TABLE_MIN_COLUMNS = 4
+# Log entries start with a date like "14/11/2026 ..."; shorter cells are not entries.
+LOG_ENTRY_MIN_LENGTH = 10
 
 
 def _is_login_page(body: str) -> bool:
@@ -71,26 +76,23 @@ class AcreApiClient:
                 data=data,
                 allow_redirects=True,
             ) as response:
-                if response.status != 200:
-                    raise AcreApiClientAuthenticationError(
-                        f"Login failed with status {response.status}"
-                    )
+                if response.status != HTTPStatus.OK:
+                    msg = f"Login failed with status {response.status}"
+                    raise AcreApiClientAuthenticationError(msg)
                 final_url = str(response.url)
                 match = re.search(r"session=(0x[0-9A-Fa-f]+)", final_url)
                 if not match:
                     body = await response.text()
                     match = re.search(r"session=(0x[0-9A-Fa-f]+)", body)
                 if not match:
-                    raise AcreApiClientAuthenticationError(
-                        "Could not extract session ID - check credentials"
-                    )
+                    msg = "Could not extract session ID - check credentials"
+                    raise AcreApiClientAuthenticationError(msg)
                 self._session_id = match.group(1)
         except aiohttp.ClientError as exception:
-            raise AcreApiClientCommunicationError(
-                f"Error connecting to Acre panel: {exception}"
-            ) from exception
+            msg = f"Error connecting to Acre panel: {exception}"
+            raise AcreApiClientCommunicationError(msg) from exception
 
-    async def async_get_zones(self, retry: bool = True) -> list[dict[str, Any]]:
+    async def async_get_zones(self, *, retry: bool = True) -> list[dict[str, Any]]:
         """Get zone status from the Acre panel."""
         url = f"http://{self._host}/secure.htm"
         params = {
@@ -99,10 +101,9 @@ class AcreApiClient:
         }
         try:
             async with self._session.get(url, params=params) as response:
-                if response.status != 200:
-                    raise AcreApiClientCommunicationError(
-                        f"Failed to get zones: status {response.status}"
-                    )
+                if response.status != HTTPStatus.OK:
+                    msg = f"Failed to get zones: status {response.status}"
+                    raise AcreApiClientCommunicationError(msg)
                 body = await response.text()
                 if _is_login_page(body) and retry:
                     self._session_id = None
@@ -110,9 +111,8 @@ class AcreApiClient:
                     return await self.async_get_zones(retry=False)
                 return self._parse_zones(body)
         except aiohttp.ClientError as exception:
-            raise AcreApiClientCommunicationError(
-                f"Error fetching zones: {exception}"
-            ) from exception
+            msg = f"Error fetching zones: {exception}"
+            raise AcreApiClientCommunicationError(msg) from exception
 
     def _parse_zones(self, html: str) -> list[dict[str, Any]]:
         """Parse zone table from HTML response."""
@@ -121,7 +121,7 @@ class AcreApiClient:
         rows = soup.find_all("tr")
         for row in rows:
             cells = row.find_all("td")
-            if len(cells) >= 4:
+            if len(cells) >= ZONE_TABLE_MIN_COLUMNS:
                 zone_name = cells[0].get_text(strip=True)
                 area = cells[1].get_text(strip=True)
                 zone_type = cells[2].get_text(strip=True)
@@ -142,7 +142,7 @@ class AcreApiClient:
                 )
         return zones
 
-    async def async_get_alarm_status(self, retry: bool = True) -> dict[str, Any]:
+    async def async_get_alarm_status(self, *, retry: bool = True) -> dict[str, Any]:
         """Get alarm arm/disarm status from the Acre panel."""
         url = f"http://{self._host}/secure.htm"
         params = {
@@ -151,10 +151,9 @@ class AcreApiClient:
         }
         try:
             async with self._session.get(url, params=params) as response:
-                if response.status != 200:
-                    raise AcreApiClientCommunicationError(
-                        f"Failed to get alarm status: status {response.status}"
-                    )
+                if response.status != HTTPStatus.OK:
+                    msg = f"Failed to get alarm status: status {response.status}"
+                    raise AcreApiClientCommunicationError(msg)
                 body = await response.text()
                 if _is_login_page(body) and retry:
                     self._session_id = None
@@ -162,9 +161,8 @@ class AcreApiClient:
                     return await self.async_get_alarm_status(retry=False)
                 return self._parse_alarm_status(body)
         except aiohttp.ClientError as exception:
-            raise AcreApiClientCommunicationError(
-                f"Error fetching alarm status: {exception}"
-            ) from exception
+            msg = f"Error fetching alarm status: {exception}"
+            raise AcreApiClientCommunicationError(msg) from exception
 
     def _parse_alarm_status(self, html: str) -> dict[str, Any]:
         """Parse alarm status from system_summary HTML."""
@@ -223,7 +221,7 @@ class AcreApiClient:
             "buttons": {**self._mode_labels, **buttons},
         }
 
-    async def async_get_system_log(self, retry: bool = True) -> list[str]:
+    async def async_get_system_log(self, *, retry: bool = True) -> list[str]:
         """Get filtered system log from the Acre panel."""
         url = f"http://{self._host}/secure.htm"
         params = {
@@ -232,10 +230,9 @@ class AcreApiClient:
         }
         try:
             async with self._session.get(url, params=params) as response:
-                if response.status != 200:
-                    raise AcreApiClientCommunicationError(
-                        f"Failed to get log: status {response.status}"
-                    )
+                if response.status != HTTPStatus.OK:
+                    msg = f"Failed to get log: status {response.status}"
+                    raise AcreApiClientCommunicationError(msg)
                 body = await response.text()
                 if _is_login_page(body) and retry:
                     self._session_id = None
@@ -243,9 +240,8 @@ class AcreApiClient:
                     return await self.async_get_system_log(retry=False)
                 return self._parse_system_log(body)
         except aiohttp.ClientError as exception:
-            raise AcreApiClientCommunicationError(
-                f"Error fetching log: {exception}"
-            ) from exception
+            msg = f"Error fetching log: {exception}"
+            raise AcreApiClientCommunicationError(msg) from exception
 
     def _parse_system_log(self, html: str) -> list[str]:
         """Parse and filter system log - exclude webapi login entries."""
@@ -260,7 +256,7 @@ class AcreApiClient:
                 continue
             if "WWW END, User 80 webapi" in text:
                 continue
-            if len(text) > 10 and text[2] == "/":
+            if len(text) > LOG_ENTRY_MIN_LENGTH and text[2] == "/":
                 entries.append(text)
         return entries
 
@@ -330,10 +326,9 @@ class AcreApiClient:
                 data={button_name: button_value},
                 allow_redirects=True,
             ) as response:
-                if response.status != 200:
-                    raise AcreApiClientCommunicationError(
-                        f"Failed to press '{button_name}': status {response.status}"
-                    )
+                if response.status != HTTPStatus.OK:
+                    msg = f"Failed to press '{button_name}': status {response.status}"
+                    raise AcreApiClientCommunicationError(msg)
                 body = await response.text()
                 if _is_login_page(body) and retry:
                     self._session_id = None
@@ -342,9 +337,8 @@ class AcreApiClient:
                         button_name, button_value, retry=False
                     )
         except aiohttp.ClientError as exception:
-            raise AcreApiClientCommunicationError(
-                f"Error pressing '{button_name}': {exception}"
-            ) from exception
+            msg = f"Error pressing '{button_name}': {exception}"
+            raise AcreApiClientCommunicationError(msg) from exception
 
     async def async_get_data(self) -> dict[str, Any]:
         """Get all data from the Acre panel."""

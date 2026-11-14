@@ -16,6 +16,7 @@ from .data import AcreData
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
+
     from .data import AcreConfigEntry
 
 PLATFORMS: list[Platform] = [

@@ -11,11 +11,13 @@ from .entity import AcreEntity
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+    from .coordinator import AcreDataUpdateCoordinator
     from .data import AcreConfigEntry
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,
+    hass: HomeAssistant,  # noqa: ARG001 Unused function argument: `hass`
     entry: AcreConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
@@ -65,7 +67,7 @@ class AcreSystemLogSensor(AcreEntity, SensorEntity):
     _attr_name = "System Log"
     _attr_icon = "mdi:text-box-outline"
 
-    def __init__(self, coordinator) -> None:
+    def __init__(self, coordinator: AcreDataUpdateCoordinator) -> None:
         """Initialize."""
         super().__init__(coordinator)
         self._last_entry: str = "no entries"
