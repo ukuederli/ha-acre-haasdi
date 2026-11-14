@@ -1,4 +1,4 @@
-"""Custom types for integration_blueprint."""
+"""Custom types for ha-acre-haasdi."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from homeassistant.loader import Integration
 
     from .api import AcreApiClient
-    from .coordinator import BlueprintDataUpdateCoordinator
+    from .coordinator import AcreDataUpdateCoordinator
 
 
 type AcreConfigEntry = ConfigEntry[AcreData]
@@ -18,8 +18,8 @@ type AcreConfigEntry = ConfigEntry[AcreData]
 
 @dataclass
 class AcreData:
-    """Data for the Blueprint integration."""
+    """Data for the ha-acre-haasdi integration."""
 
     client: AcreApiClient
-    coordinator: BlueprintDataUpdateCoordinator
+    coordinator: AcreDataUpdateCoordinator
     integration: Integration

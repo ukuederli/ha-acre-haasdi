@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from .data import AcreConfigEntry
 
 
-class BlueprintDataUpdateCoordinator(DataUpdateCoordinator):
+class AcreDataUpdateCoordinator(DataUpdateCoordinator):
     """Class to manage fetching data from the API."""
 
     config_entry: AcreConfigEntry

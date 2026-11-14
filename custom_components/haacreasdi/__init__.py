@@ -11,7 +11,7 @@ from homeassistant.loader import async_get_loaded_integration
 
 from .api import AcreApiClient
 from .const import DOMAIN, LOGGER
-from .coordinator import BlueprintDataUpdateCoordinator
+from .coordinator import AcreDataUpdateCoordinator
 from .data import AcreData
 
 if TYPE_CHECKING:
@@ -29,7 +29,7 @@ async def async_setup_entry(
     entry: AcreConfigEntry,
 ) -> bool:
     """Set up this integration using UI."""
-    coordinator = BlueprintDataUpdateCoordinator(
+    coordinator = AcreDataUpdateCoordinator(
         hass=hass,
         logger=LOGGER,
         name=DOMAIN,
