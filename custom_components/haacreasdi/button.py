@@ -8,6 +8,13 @@ from homeassistant.components.button import ButtonEntity, ButtonEntityDescriptio
 from homeassistant.exceptions import HomeAssistantError
 
 from .api import AcreApiClientError
+from .const import (
+    DEFAULT_MODE_LABELS,
+    MODE_FULLSET,
+    MODE_PARTSET_A,
+    MODE_PARTSET_B,
+    UNSET_KEY,
+)
 from .entity import AcreEntity
 
 if TYPE_CHECKING:
@@ -23,19 +30,24 @@ if TYPE_CHECKING:
 # until the label has been seen on the page.
 ENTITY_DESCRIPTIONS = (
     ButtonEntityDescription(
-        key="partset_a_area1",
-        name="Partset A",
+        key=MODE_PARTSET_A,
+        name=DEFAULT_MODE_LABELS[MODE_PARTSET_A],
         icon="mdi:shield-home-outline",
     ),
     ButtonEntityDescription(
-        key="partset_b_area1",
-        name="Partset B",
+        key=MODE_PARTSET_B,
+        name=DEFAULT_MODE_LABELS[MODE_PARTSET_B],
         icon="mdi:door-closed-lock",
     ),
     ButtonEntityDescription(
-        key="fullset_area1",
-        name="Fullset",
+        key=MODE_FULLSET,
+        name=DEFAULT_MODE_LABELS[MODE_FULLSET],
         icon="mdi:shield-lock",
+    ),
+    ButtonEntityDescription(
+        key=UNSET_KEY,
+        name="Unset",
+        icon="mdi:shield-off-outline",
     ),
 )
 
@@ -93,14 +105,21 @@ class AcreButton(AcreEntity, ButtonEntity):
         return self._label or str(self.entity_description.name)
 
     async def async_press(self) -> None:
-        """Press the button on the panel's web form."""
+        """
+        Press the button on the panel's web form.
+
+        A mode button also works while another mode is active: the client
+        unsets first, then sets the requested mode.
+        """
+        client = self.coordinator.config_entry.runtime_data.client
         try:
-            await self.coordinator.config_entry.runtime_data.client.async_press_button(
-                button_name=self.entity_description.key,
-                button_value=self.name,
-            )
+            if self.entity_description.key == UNSET_KEY:
+                await client.async_unset()
+            else:
+                await client.async_set_mode(self.entity_description.key)
         except AcreApiClientError as exception:
             msg = f"Pressing '{self.name}' failed: {exception}"
             raise HomeAssistantError(msg) from exception
-        # Refresh so the alarm status sensor reflects the new state.
-        await self.coordinator.async_request_refresh()
+        finally:
+            # Refresh so the alarm panel and sensors reflect the new state.
+            await self.coordinator.async_request_refresh()

@@ -2,11 +2,27 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any
 
 import aiohttp
 from bs4 import BeautifulSoup
+
+from .const import DEFAULT_MODE_LABELS, MODE_KEYS, UNSET_KEY
+
+# How many times (1 s apart) to check that Unset took effect before switching mode.
+UNSET_WAIT_ATTEMPTS = 5
+
+
+def _is_login_page(body: str) -> bool:
+    """
+    Return True if the panel answered with its login page (session expired).
+
+    Every logged-in page links to "login.htm?...&action=logoff", so the
+    mere presence of "login.htm" does not mean the session has expired.
+    """
+    return "action=login" in body or 'type="password"' in body
 
 
 class AcreApiClientError(Exception):
@@ -37,6 +53,8 @@ class AcreApiClient:
         self._password = password
         self._session = session
         self._session_id: str | None = None
+        self._mode_labels: dict[str, str] = {}
+        self._command_lock = asyncio.Lock()
 
     async def async_login(self) -> None:
         """Login to the Acre panel and store session ID."""
@@ -86,7 +104,7 @@ class AcreApiClient:
                         f"Failed to get zones: status {response.status}"
                     )
                 body = await response.text()
-                if ("login.htm" in body or "action=login" in body) and retry:
+                if _is_login_page(body) and retry:
                     self._session_id = None
                     await self.async_login()
                     return await self.async_get_zones(retry=False)
@@ -138,7 +156,7 @@ class AcreApiClient:
                         f"Failed to get alarm status: status {response.status}"
                     )
                 body = await response.text()
-                if ("login.htm" in body or "action=login" in body) and retry:
+                if _is_login_page(body) and retry:
                     self._session_id = None
                     await self.async_login()
                     return await self.async_get_alarm_status(retry=False)
@@ -152,7 +170,9 @@ class AcreApiClient:
         """Parse alarm status from system_summary HTML."""
         soup = BeautifulSoup(html, "html.parser")
 
-        status = "unknown"
+        # Text next to "All Areas": "Unset" when unset, otherwise the label
+        # of the active mode (e.g. "ohne IR").
+        status_text = ""
         rows = soup.find_all("tr")
         for row in rows:
             cells = row.find_all("td")
@@ -161,34 +181,46 @@ class AcreApiClient:
                     for next_cell in cells[i + 1 :]:
                         text = next_cell.get_text(strip=True)
                         if text:
-                            status = text.lower()
+                            status_text = text
                             break
                     break
 
-        active_mode = "unset"
-        inputs = soup.find_all("input", {"type": "submit"})
         # Labels of the form's submit buttons, keyed by their name attribute,
         # e.g. {"partset_a_area1": "ohne IR"}. Labels are configurable on the panel.
+        inputs = soup.find_all("input", {"type": "submit"})
         buttons = {
             inp["name"]: inp.get("value", "").strip()
             for inp in inputs
             if inp.get("name") and inp.get("value", "").strip()
         }
-        for inp in inputs:
-            if not inp.get("disabled"):
-                name = inp.get("name", "")
-                if "partset_a" in name:
-                    active_mode = "part_set_a"
-                elif "partset_b" in name:
-                    active_mode = "part_set_b"
-                elif "fullset" in name:
-                    active_mode = "fullset"
+
+        # The mode buttons are only on the page while unset, so remember
+        # their labels to recognise the active mode once the system is set.
+        mode_buttons = {k: v for k, v in buttons.items() if k in MODE_KEYS}
+        self._mode_labels.update(mode_buttons)
+
+        if UNSET_KEY in buttons:
+            is_armed = True
+        elif mode_buttons:
+            is_armed = False
+        else:
+            is_armed = status_text.lower() not in ("", "unset")
+
+        active_mode = "unset"
+        if is_armed:
+            active_mode = "unknown"
+            labels = {**DEFAULT_MODE_LABELS, **self._mode_labels}
+            for key, label in labels.items():
+                if label.casefold() == status_text.casefold():
+                    active_mode = key
+                    break
 
         return {
-            "status": status,
+            "status": status_text.lower() or "unknown",
+            "label": status_text,
             "active_mode": active_mode,
-            "is_armed": status != "unset",
-            "buttons": buttons,
+            "is_armed": is_armed,
+            "buttons": {**self._mode_labels, **buttons},
         }
 
     async def async_get_system_log(self, retry: bool = True) -> list[str]:
@@ -205,7 +237,7 @@ class AcreApiClient:
                         f"Failed to get log: status {response.status}"
                     )
                 body = await response.text()
-                if ("login.htm" in body or "action=login" in body) and retry:
+                if _is_login_page(body) and retry:
                     self._session_id = None
                     await self.async_login()
                     return await self.async_get_system_log(retry=False)
@@ -231,6 +263,48 @@ class AcreApiClient:
             if len(text) > 10 and text[2] == "/":
                 entries.append(text)
         return entries
+
+    async def async_set_mode(self, mode_key: str) -> None:
+        """
+        Set the alarm to the given mode (one of MODE_KEYS).
+
+        The panel only offers the mode buttons while unset, so switching
+        from one active mode to another first presses Unset.
+        """
+        async with self._command_lock:
+            if not self._session_id:
+                await self.async_login()
+            status = await self.async_get_alarm_status()
+            if status["is_armed"]:
+                if status["active_mode"] == mode_key:
+                    return
+                status = await self._async_unset(status)
+            label = status["buttons"].get(mode_key)
+            if mode_key not in status["buttons"] or not label:
+                msg = f"Mode button '{mode_key}' not available on the panel page"
+                raise AcreApiClientError(msg)
+            await self.async_press_button(mode_key, label)
+
+    async def async_unset(self) -> None:
+        """Unset (disarm) all areas."""
+        async with self._command_lock:
+            if not self._session_id:
+                await self.async_login()
+            status = await self.async_get_alarm_status()
+            if status["is_armed"]:
+                await self._async_unset(status)
+
+    async def _async_unset(self, status: dict[str, Any]) -> dict[str, Any]:
+        """Press Unset and wait until the panel reports unset."""
+        label = status["buttons"].get(UNSET_KEY, "Unset")
+        await self.async_press_button(UNSET_KEY, label)
+        for _ in range(UNSET_WAIT_ATTEMPTS):
+            status = await self.async_get_alarm_status()
+            if not status["is_armed"]:
+                return status
+            await asyncio.sleep(1)
+        msg = "Panel did not report 'Unset' after pressing Unset"
+        raise AcreApiClientError(msg)
 
     async def async_press_button(
         self, button_name: str, button_value: str, *, retry: bool = True
@@ -261,7 +335,7 @@ class AcreApiClient:
                         f"Failed to press '{button_name}': status {response.status}"
                     )
                 body = await response.text()
-                if ("login.htm" in body or "action=login" in body) and retry:
+                if _is_login_page(body) and retry:
                     self._session_id = None
                     await self.async_login()
                     await self.async_press_button(
