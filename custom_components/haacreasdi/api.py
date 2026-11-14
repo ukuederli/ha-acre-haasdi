@@ -167,6 +167,13 @@ class AcreApiClient:
 
         active_mode = "unset"
         inputs = soup.find_all("input", {"type": "submit"})
+        # Labels of the form's submit buttons, keyed by their name attribute,
+        # e.g. {"partset_a_area1": "ohne IR"}. Labels are configurable on the panel.
+        buttons = {
+            inp["name"]: inp.get("value", "").strip()
+            for inp in inputs
+            if inp.get("name") and inp.get("value", "").strip()
+        }
         for inp in inputs:
             if not inp.get("disabled"):
                 name = inp.get("name", "")
@@ -181,6 +188,7 @@ class AcreApiClient:
             "status": status,
             "active_mode": active_mode,
             "is_armed": status != "unset",
+            "buttons": buttons,
         }
 
     async def async_get_system_log(self, retry: bool = True) -> list[str]:
@@ -223,6 +231,46 @@ class AcreApiClient:
             if len(text) > 10 and text[2] == "/":
                 entries.append(text)
         return entries
+
+    async def async_press_button(
+        self, button_name: str, button_value: str, *, retry: bool = True
+    ) -> None:
+        """
+        Press a submit button on the system_summary (SPC Home) form.
+
+        Mimics a browser submitting the form: only the clicked submit
+        button's name/value pair is sent.
+        """
+        if not self._session_id:
+            await self.async_login()
+        url = f"http://{self._host}/secure.htm"
+        params = {
+            "session": self._session_id,
+            "page": "system_summary",
+            "action": "update",
+        }
+        try:
+            async with self._session.post(
+                url,
+                params=params,
+                data={button_name: button_value},
+                allow_redirects=True,
+            ) as response:
+                if response.status != 200:
+                    raise AcreApiClientCommunicationError(
+                        f"Failed to press '{button_name}': status {response.status}"
+                    )
+                body = await response.text()
+                if ("login.htm" in body or "action=login" in body) and retry:
+                    self._session_id = None
+                    await self.async_login()
+                    await self.async_press_button(
+                        button_name, button_value, retry=False
+                    )
+        except aiohttp.ClientError as exception:
+            raise AcreApiClientCommunicationError(
+                f"Error pressing '{button_name}': {exception}"
+            ) from exception
 
     async def async_get_data(self) -> dict[str, Any]:
         """Get all data from the Acre panel."""
