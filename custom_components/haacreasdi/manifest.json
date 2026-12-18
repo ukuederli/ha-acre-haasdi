@@ -1,19 +1,19 @@
 {
   "domain": "haacreasdi",
   "name": "ACRE Alarm System Direct Integration",
+  "categories": [
+    "security_safety.alarm_systems"
+  ],
   "codeowners": [
     "@ukuederli",
     "@knico05"
   ],
   "config_flow": true,
-  "categories": [
-    "security_safety.alarm_systems"
-  ],
   "documentation": "https://github.com/ukuederli/ha-acre-haasdi",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/ukuederli/ha-acre-haasdi/issues",
   "requirements": [
-    "beautifulsoup4==4.15.0"
+    "beautifulsoup4>=4.15.0"
   ],
   "version": "0.9.5"
 }
